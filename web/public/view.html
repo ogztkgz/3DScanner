@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Model İnceleme</title>
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.3.0/model-viewer.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #121212;
+      color: #f5f5f5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .header {
+      background: #1e1e1e;
+      padding: 15px 20px;
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .back-btn {
+      background: #333;
+      color: #fff;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: 600;
+      transition: background 0.2s;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .back-btn:hover {
+      background: #444;
+    }
+
+    .back-btn:active {
+      transform: scale(0.95);
+    }
+
+    .model-title {
+      flex: 1;
+      font-size: 18px;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .viewer-container {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      min-height: calc(100vh - 80px);
+    }
+
+    model-viewer {
+      width: 100%;
+      max-width: 1200px;
+      height: 80vh;
+      min-height: 500px;
+      background: #222;
+      border-radius: 12px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    .loading {
+      text-align: center;
+      padding: 40px;
+      color: #888;
+    }
+
+    .error {
+      background: #d32f2f;
+      color: #fff;
+      padding: 15px;
+      border-radius: 8px;
+      margin: 20px;
+      text-align: center;
+    }
+
+    @media (max-width: 768px) {
+      .header {
+        padding: 12px 15px;
+      }
+
+      .model-title {
+        font-size: 16px;
+      }
+
+      .back-btn {
+        padding: 8px 16px;
+        font-size: 14px;
+      }
+
+      .viewer-container {
+        padding: 10px;
+      }
+
+      model-viewer {
+        height: 70vh;
+        min-height: 400px;
+      }
+    }
+    @media (max-width: 768px) and (orientation: landscape) {
+      model-viewer {
+        height: 85vh;
+        min-height: 300px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <a href="/" class="back-btn">← Geri</a>
+    <div class="model-title" id="modelTitle">Model Yükleniyor...</div>
+  </div>
+
+  <div class="viewer-container">
+    <div id="loading" class="loading">Model yükleniyor...</div>
+    <div id="error" class="error" style="display: none;"></div>
+    <model-viewer
+      id="viewer"
+      src=""
+      camera-controls
+      auto-rotate
+      auto-rotate-delay="0"
+      interaction-policy="allow-when-focused"
+      ar
+      ar-modes="webxr scene-viewer quick-look"
+      ar-scale="auto"
+      ar-placement="floor"
+      alt="3D Model"
+      style="display: none;"
+      shadow-intensity="1"
+      exposure="1"
+      environment-image="neutral"
+    ></model-viewer>
+  </div>
+
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const fileName = urlParams.get('file');
+    const glbUrl = urlParams.get('glb');
+
+    const loadingEl = document.getElementById('loading');
+    const errorEl = document.getElementById('error');
+    const viewer = document.getElementById('viewer');
+    const modelTitle = document.getElementById('modelTitle');
+
+    if (!fileName && !glbUrl) {
+      showError('Model dosyası belirtilmedi');
+    } else {
+    
+      if (fileName) {
+        const displayName = fileName.replace(/\.usdz$/i, '').replace(/_/g, ' ');
+        modelTitle.textContent = displayName;
+      }
+
+      if (glbUrl) {
+        loadModel(glbUrl);
+      } else if (fileName) {
+        convertAndLoad(fileName);
+      }
+    }
+
+    async function convertAndLoad(fileName) {
+      try {
+        loadingEl.textContent = 'Dönüştürülüyor...';
+        
+        const response = await fetch(`/api/convert?file=${encodeURIComponent(fileName)}`);
+        
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({ error: 'Bilinmeyen hata' }));
+          throw new Error(errorData.error || errorData.detail || 'Dönüştürme başarısız');
+        }
+
+        const data = await response.json();
+
+        if (!data.glbUrl) {
+          throw new Error('GLB URL alınamadı');
+        }
+
+        loadModel(data.glbUrl);
+
+      } catch (error) {
+        console.error('Dönüştürme hatası:', error);
+        showError(`Hata: ${error.message}`);
+      }
+    }
+
+    function loadModel(glbUrl) {
+     
+      let fullUrl = glbUrl;
+      if (!fullUrl.startsWith('http') && !fullUrl.startsWith('/')) {
+        fullUrl = '/' + fullUrl;
+      }
+
+      loadingEl.textContent = 'Model yükleniyor...';
+      viewer.style.display = 'none';
+      errorEl.style.display = 'none';
+
+      let hasLoaded = false;
+
+      const loadHandler = () => {
+        if (hasLoaded) return;
+        hasLoaded = true;
+        loadingEl.style.display = 'none';
+        viewer.style.display = 'block';
+      };
+
+      const errorHandler = (e) => {
+        if (!hasLoaded) {
+          showError('Model yüklenemedi. Dosya bulunamadı veya bozuk olabilir.');
+        }
+      };
+
+      viewer.addEventListener('load', loadHandler);
+      viewer.addEventListener('error', errorHandler);
+
+      fetch(fullUrl, { method: 'HEAD' })
+        .then(response => {
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: Dosya bulunamadı`);
+          }
+          
+          viewer.src = fullUrl;
+          viewer.style.display = 'block';
+          
+          setTimeout(() => {
+            if (!hasLoaded && viewer.offsetHeight > 0) {
+              loadHandler();
+            }
+          }, 2000);
+          
+          const checkInterval = setInterval(() => {
+            if (hasLoaded) {
+              clearInterval(checkInterval);
+              return;
+            }
+            
+            if (viewer.renderer && viewer.renderer.scene) {
+              loadHandler();
+              clearInterval(checkInterval);
+            }
+          }, 500);
+          
+          setTimeout(() => {
+            clearInterval(checkInterval);
+            if (!hasLoaded) {
+              if (viewer.offsetHeight > 0 && viewer.src) {
+                loadHandler();
+              } else {
+                showError('Model yükleme zaman aşımı. Lütfen sayfayı yenileyin.');
+              }
+            }
+          }, 30000);
+          
+        })
+        .catch(error => {
+          showError(`Dosya bulunamadı: ${error.message}`);
+        });
+    }
+
+    function showError(message) {
+      loadingEl.style.display = 'none';
+      errorEl.textContent = message;
+      errorEl.style.display = 'block';
+    }
+  </script>
+</body>
+</html>
+
